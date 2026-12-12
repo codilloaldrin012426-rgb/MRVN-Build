@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MrvnGeneratedApp" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="android:statusBarColor">@color/statusBarColor</item>
-        <item name="android:navigationBarColor">@color/navigationBarColor</item>
+    <style name="Theme.MrvnApkBuilder" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/mrvn_void</item>
+        <item name="android:navigationBarColor">@color/mrvn_void</item>
     </style>
 </resources>
