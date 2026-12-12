@@ -22,8 +22,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # FIX 1: google-services.json - TAMANG PACKAGE NAME NA
-      - name: Create dummy google-services.json
+      # FIX: Lagyan ng LAHAT ng possible package name
+      - name: Create google-services.json with all package names
         run: |
           cat > app/google-services.json << 'EOF'
           {
@@ -35,22 +35,36 @@ jobs:
             "client": [
               {
                 "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "mobilesdk_app_id": "1:000000000000:android:1111111111111111",
                   "android_client_info": {
                     "package_name": "com.aistudio.mrvnapkbuilder.kxt"
                   }
                 },
                 "oauth_client": [],
-                "api_key": [
-                  {
-                    "current_key": "AIzaDummyKeyForBuildOnly00000000000"
+                "api_key": [{ "current_key": "AIzaDummyKeyForBuildOnly00000000000" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:2222222222222222",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.mrvnapkbuilder.kxtrpm"
                   }
-                ],
-                "services": {
-                  "appinvite_service": {
-                    "other_platform_oauth_client": []
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "AIzaDummyKeyForBuildOnly00000000000" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:3333333333333333",
+                  "android_client_info": {
+                    "package_name": "com.mrvn.ai"
                   }
-                }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "AIzaDummyKeyForBuildOnly00000000000" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
               }
             ],
             "configuration_version": "1"
@@ -58,14 +72,11 @@ jobs:
           EOF
           cat app/google-services.json
 
-      # FIX 2: debug.keystore not found
       - name: Generate debug.keystore if missing
         run: |
           if [ ! -f debug.keystore ]; then
-            echo "Generating debug.keystore"
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          ls -lh debug.keystore
           cp debug.keystore app/debug.keystore || true
 
       - name: Build Debug APK
