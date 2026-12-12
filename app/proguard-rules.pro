@@ -1,4 +1,4 @@
-# ProGuard rules for Real WebView Starter
+# ProGuard rules for MRVN AI
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }

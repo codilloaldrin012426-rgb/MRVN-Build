@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Real WebView Starter"
+rootProject.name = "MRVN AI"
 include(":app")

@@ -1,24 +1,40 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  background: #0B0818;
-  color: #F5F3FF;
-  padding: 24px;
-}
-.shell {
-  background: #16112C;
-  border: 1px solid #362C63;
-  border-radius: 16px;
+  font-family: var(--font, sans-serif);
+  background: var(--bg, #0B0818);
+  color: var(--fg, #F5F3FF);
   padding: 20px;
+  line-height: 1.5;
 }
-h1 { font-size: 20px; margin-bottom: 10px; }
-p { font-size: 14px; color: #C4B5FD; line-height: 1.5; margin-bottom: 14px; }
+.hero {
+  background: linear-gradient(135deg, var(--primary, #8B5CF6), var(--accent, #3B82F6));
+  border-radius: 18px;
+  padding: 20px;
+  color: #fff;
+  margin-bottom: 16px;
+}
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255,255,255,0.2);
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.card {
+  background: var(--card, #17122E);
+  border-radius: 16px;
+  padding: 18px;
+  border: 1px solid rgba(139,92,246,0.25);
+}
+.card p { color: var(--sub, #B7AFD9); margin: 8px 0 14px; font-size: 14px; }
 button {
-  background: #8B5CF6;
-  color: #FFFFFF;
+  background: var(--primary, #8B5CF6);
+  color: #fff;
   border: none;
+  padding: 12px 18px;
   border-radius: 10px;
-  padding: 12px 16px;
   font-weight: 600;
 }
-#statusText { margin-top: 12px; color: #22D3EE; font-size: 13px; }
+.status { margin-top: 10px; color: #22D3EE; font-size: 13px; }

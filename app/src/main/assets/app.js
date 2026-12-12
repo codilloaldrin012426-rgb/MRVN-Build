@@ -1,9 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const btn = document.getElementById('checkBtn');
-  const out = document.getElementById('statusText');
+  const btn = document.getElementById('pingBtn');
+  const out = document.getElementById('pingOut');
   if (btn && out) {
+    let taps = 0;
     btn.addEventListener('click', () => {
-      out.textContent = 'WebView JavaScript runtime active.';
+      taps += 1;
+      out.textContent = 'JavaScript active (' + taps + ')';
     });
   }
 });
