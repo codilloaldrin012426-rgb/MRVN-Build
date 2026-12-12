@@ -66,7 +66,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val viewModel: BuilderViewModel = viewModel()
+            val viewModel: BuilderViewModel = viewModel(
+                factory = BuilderViewModel.factory(application)
+            )
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
 
             MrvnBuilderTheme(darkTheme = preferences.builderDarkTheme) {

@@ -66,9 +66,13 @@ class BuilderEngineTest {
 
         assertTrue(rootGradle.contains("com.android.application"))
         assertTrue(settingsGradle.contains("include(\":app\")"))
-        assertTrue(workflowYml.contains("assembleRelease"))
-        assertTrue(workflowYml.contains("RELEASE_KEYSTORE_BASE64"))
+        assertTrue(workflowYml.contains("name: Build Signed APK"))
+        assertTrue(workflowYml.contains("gradle/actions/setup-gradle@v3"))
+        assertTrue(workflowYml.contains("secrets.KEYSTORE_BASE64"))
+        assertTrue(workflowYml.contains("-Pandroid.injected.signing.store.file=\$PWD/release.keystore"))
         assertTrue(workflowYml.contains("actions/upload-artifact@v4"))
+        assertFalse(workflowYml.contains("setup-android"))
+        assertFalse(workflowYml.contains("Set up Android SDK"))
     }
 
     @Test

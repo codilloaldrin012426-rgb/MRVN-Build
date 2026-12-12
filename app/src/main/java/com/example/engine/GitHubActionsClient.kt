@@ -164,9 +164,27 @@ class GitHubActionsClient {
                 if (!resp.isSuccessful) error("Failed updating branch ref (${resp.code}): $body")
             }
 
-            // 7. Dispatch workflow_dispatch on build-apk.yml
+            // 7. Dispatch workflow_dispatch on build-apk.yml with project inputs
             val workflow = gh.workflowFile.ifBlank { "build-apk.yml" }
-            val dispatchBody = JSONObject().put("ref", branch)
+            val webUrl = if (project.webSourceMode == com.example.data.model.WebSourceMode.LOCAL_HTML_ZIP) {
+                "file:///android_asset/index.html"
+            } else {
+                project.websiteUrl.ifBlank { "https://example.com" }
+            }
+            val safeArtifactName = project.appName
+                .replace(Regex("[^A-Za-z0-9._-]+"), "-")
+                .trim('-')
+                .ifBlank { "MRVN-App" }
+            val inputsJson = JSONObject()
+                .put("project_name", safeArtifactName)
+                .put("package_name", project.packageName.ifBlank { "com.mrvn.webviewstarter" })
+                .put("version_name", project.versionName.ifBlank { "1.0.0" })
+                .put("version_code", project.versionCode.toString())
+                .put("app_name", project.appName.ifBlank { "MRVN App" })
+                .put("web_url", webUrl)
+            val dispatchBody = JSONObject()
+                .put("ref", branch)
+                .put("inputs", inputsJson)
             client.newCall(
                 buildRequest("$baseApi/actions/workflows/$workflow/dispatches", gh.personalAccessToken)
                     .post(dispatchBody.toString().toRequestBody(jsonMediaType))

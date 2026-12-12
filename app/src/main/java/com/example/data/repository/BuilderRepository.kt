@@ -162,7 +162,13 @@ class BuilderRepository(
             } else {
                 val overrideFile = File(context.filesDir, "projects/${config.id}/overrides/${file.relativePath}")
                 if (overrideFile.exists()) {
-                    overrideFile.readText()
+                    val existing = overrideFile.readText()
+                    if (file.relativePath == ".github/workflows/build-apk.yml" && existing.contains("setup-android")) {
+                        overrideFile.delete()
+                        CodeGenerator.generateFileContent(config, file.relativePath)
+                    } else {
+                        existing
+                    }
                 } else {
                     CodeGenerator.generateFileContent(config, file.relativePath)
                 }

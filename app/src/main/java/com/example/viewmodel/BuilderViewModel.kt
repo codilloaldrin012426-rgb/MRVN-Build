@@ -2,7 +2,8 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.BuildRecordEntity
@@ -51,7 +52,7 @@ enum class WorkspaceTab(val label: String) {
     BUILD_APK("GitHub Build")
 }
 
-class BuilderViewModel(application: Application) : AndroidViewModel(application) {
+class BuilderViewModel(application: Application) : ViewModel() {
 
     private val database = AppDatabase.getInstance(application)
     private val settingsStore = SettingsDataStore(application)
@@ -550,5 +551,15 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearMessage() {
         _snackbarMessage.value = null
+    }
+
+    companion object {
+        fun factory(application: Application): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return BuilderViewModel(application) as T
+                }
+            }
     }
 }

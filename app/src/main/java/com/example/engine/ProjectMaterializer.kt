@@ -23,11 +23,15 @@ class ProjectMaterializer(
 
         fun resolveOverrideOrGenerate(relPath: String): String {
             val overrideFile = File(projectRoot, "overrides/$relPath")
-            return if (overrideFile.exists()) {
-                overrideFile.readText()
-            } else {
-                CodeGenerator.generateFileContent(config, relPath)
+            if (overrideFile.exists()) {
+                val existing = overrideFile.readText()
+                if (relPath == ".github/workflows/build-apk.yml" && existing.contains("setup-android")) {
+                    overrideFile.delete()
+                } else {
+                    return existing
+                }
             }
+            return CodeGenerator.generateFileContent(config, relPath)
         }
 
         fun writeFile(relPath: String, content: String) {
