@@ -1,79 +1,63 @@
 name: Build Signed APK
-
 on:
   workflow_dispatch:
     inputs:
       project_name:
         description: 'Project name'
         required: true
-        type: string
+        default: 'MRVN App'
       package_name:
         description: 'Package name'
         required: true
-        type: string
-      app_name:
-        description: 'App name'
-        required: true
-        type: string
+        default: 'com.mrvn.webviewstarter'
       version_name:
         description: 'Version name'
-        required: false
+        required: true
         default: '1.0.0'
-        type: string
       version_code:
         description: 'Version code'
-        required: false
+        required: true
         default: '1'
-        type: string
-      keystore_base64:
-        description: 'Base64 Keystore'
+      app_name:
+        description: 'App display name'
         required: true
-        type: string
-      keystore_password:
-        description: 'Keystore password'
+        default: 'MRVN App'
+      web_url:
+        description: 'Website URL to wrap'
         required: true
-        type: string
-      key_alias:
-        description: 'Key alias'
-        required: true
-        type: string
-      key_password:
-        description: 'Key password'
-        required: true
-        type: string
-
+        default: 'https://example.com'
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Decode Keystore
         run: |
-          echo "${{ inputs.keystore_base64 }}" | base64 --decode > release.keystore
-
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.keystore
+          ls -lh release.keystore
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
           distribution: 'temurin'
-
+          java-version: '17'
       - name: Setup Gradle Wrapper
-        run: |
-          chmod +x gradlew || true
-          ls -la
-
+        uses: gradle/actions/setup-gradle@v3
       - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          chmod +x gradlew
           ./gradlew assembleRelease \
             -Pandroid.injected.signing.store.file=$PWD/release.keystore \
-            -Pandroid.injected.signing.store.password="${{ inputs.keystore_password }}" \
-            -Pandroid.injected.signing.key.alias="${{ inputs.key_alias }}" \
-            -Pandroid.injected.signing.key.password="${{ inputs.key_password }}"
-
+            -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD \
+            -Pandroid.injected.signing.key.alias=$KEY_ALIAS \
+            -Pandroid.injected.signing.key.password=$KEY_PASSWORD \
+            --stacktrace
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-release
-          path: app/build/outputs/apk/release/app-release.apk
+          name: ${{ inputs.project_name }}-v${{ inputs.version_name }}-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
