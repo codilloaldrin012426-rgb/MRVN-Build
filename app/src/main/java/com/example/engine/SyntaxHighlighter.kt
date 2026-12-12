@@ -9,19 +9,19 @@ import com.example.data.model.CodeLanguage
 
 object SyntaxHighlighter {
 
-    private val javaKotlinKeywords = setOf(
+    private val kotlinGradleKeywords = setOf(
         "package", "import", "public", "private", "protected", "class", "interface", "object",
-        "extends", "implements", "static", "final", "void", "boolean", "int", "long", "float",
-        "double", "new", "return", "if", "else", "for", "while", "switch", "case", "break",
-        "try", "catch", "finally", "throw", "throws", "null", "true", "false", "this", "super",
-        "val", "var", "fun", "override", "data", "sealed", "when", "suspend", "plugins", "android",
-        "defaultConfig", "buildTypes", "dependencies", "implementation", "id"
+        "override", "val", "var", "fun", "return", "if", "else", "for", "while", "when",
+        "null", "true", "false", "this", "super", "try", "catch", "plugins", "android",
+        "defaultConfig", "buildTypes", "signingConfigs", "dependencies", "implementation", "id",
+        "compileOptions", "kotlinOptions", "create", "release", "namespace", "compileSdk",
+        "minSdk", "targetSdk", "versionCode", "versionName", "applicationId", "include"
     )
 
     private val jsKeywords = setOf(
         "const", "let", "var", "function", "return", "if", "else", "for", "while", "async",
         "await", "import", "export", "default", "class", "new", "true", "false", "null",
-        "document", "window", "console", "addEventListener"
+        "document", "window", "addEventListener"
     )
 
     fun highlight(code: String, language: CodeLanguage, darkTheme: Boolean = true): AnnotatedString {
@@ -38,26 +38,30 @@ object SyntaxHighlighter {
 
             when (language) {
                 CodeLanguage.XML, CodeLanguage.HTML -> {
-                    // Tags: <tag or </tag or >
                     Regex("</?[a-zA-Z0-9:._-]+").findAll(code).forEach {
                         addStyle(SpanStyle(color = tagColor, fontWeight = FontWeight.SemiBold), it.range.first, it.range.last + 1)
                     }
-                    // Attributes: android:name= or class=
                     Regex("""\s([a-zA-Z0-9:_-]+)=""") .findAll(code).forEach { match ->
                         val group = match.groups[1] ?: return@forEach
                         addStyle(SpanStyle(color = attrColor), group.range.first, group.range.last + 1)
                     }
-                    // Strings "..."
                     Regex("\"[^\"]*\"").findAll(code).forEach {
                         addStyle(SpanStyle(color = stringColor), it.range.first, it.range.last + 1)
                     }
-                    // Comments <!-- ... -->
                     Regex("<!--[\\s\\S]*?-->").findAll(code).forEach {
                         addStyle(SpanStyle(color = commentColor), it.range.first, it.range.last + 1)
                     }
                 }
+                CodeLanguage.YAML -> {
+                    Regex("(?m)^\\s*([a-zA-Z0-9_-]+):").findAll(code).forEach { match ->
+                        val g = match.groups[1] ?: return@forEach
+                        addStyle(SpanStyle(color = tagColor, fontWeight = FontWeight.SemiBold), g.range.first, g.range.last + 1)
+                    }
+                    Regex("#[^\\n]*").findAll(code).forEach {
+                        addStyle(SpanStyle(color = commentColor), it.range.first, it.range.last + 1)
+                    }
+                }
                 CodeLanguage.CSS -> {
-                    // Selectors and properties
                     Regex("""([a-zA-Z-]+)\s*:""").findAll(code).forEach { match ->
                         val g = match.groups[1] ?: return@forEach
                         addStyle(SpanStyle(color = tagColor), g.range.first, g.range.last + 1)
@@ -70,7 +74,7 @@ object SyntaxHighlighter {
                     }
                 }
                 else -> {
-                    val keywords = if (language == CodeLanguage.JS) jsKeywords else javaKotlinKeywords
+                    val keywords = if (language == CodeLanguage.JS) jsKeywords else kotlinGradleKeywords
                     Regex("\\b(${keywords.joinToString("|")})\\b").findAll(code).forEach {
                         addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), it.range.first, it.range.last + 1)
                     }

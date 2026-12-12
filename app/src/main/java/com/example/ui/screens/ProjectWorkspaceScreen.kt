@@ -36,9 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.model.BuildLogEntry
-import com.example.data.model.BuildResultSummary
-import com.example.data.model.BuildStage
+import com.example.data.model.GitHubArtifactInfo
+import com.example.data.model.GitHubBuildRunState
+import com.example.data.model.GitHubConfig
 import com.example.data.model.ProjectCodeFile
 import com.example.data.model.ProjectConfig
 import com.example.ui.components.CodeEditorPanel
@@ -48,6 +48,7 @@ import com.example.ui.components.ProjectIconBadge
 import com.example.ui.theme.MrvnCyan
 import com.example.ui.theme.MrvnPurple
 import com.example.viewmodel.WorkspaceTab
+import java.io.File
 
 @Composable
 fun ProjectWorkspaceScreen(
@@ -63,9 +64,8 @@ fun ProjectWorkspaceScreen(
     canRedo: Boolean,
     editorDirty: Boolean,
     autoSaveEnabled: Boolean,
-    buildStage: BuildStage,
-    buildLogs: List<BuildLogEntry>,
-    buildResult: BuildResultSummary?,
+    gitHubConfig: GitHubConfig,
+    gitHubBuildState: GitHubBuildRunState,
     onSelectTab: (WorkspaceTab) -> Unit,
     onUpdateProject: ((ProjectConfig) -> ProjectConfig) -> Unit,
     onImportHtmlOrZip: (Uri) -> Unit,
@@ -76,7 +76,11 @@ fun ProjectWorkspaceScreen(
     onSaveCode: () -> Unit,
     onResetCode: () -> Unit,
     onFindReplaceAll: (String, String) -> Unit,
-    onStartBuild: () -> Unit,
+    onSaveGitHubConfig: (GitHubConfig) -> Unit,
+    onPushAndBuild: () -> Unit,
+    onRefreshRunStatus: () -> Unit,
+    onDownloadArtifact: (GitHubArtifactInfo) -> Unit,
+    onExportGradleZip: suspend () -> File,
     onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -88,13 +92,12 @@ fun ProjectWorkspaceScreen(
         ) {
             Text("No project selected", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(6.dp))
-            Text("Choose a project from My Projects or create a new one.")
+            Text("Create a project or select one from My Projects.")
         }
         return
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Active Project Header Bar
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
@@ -133,19 +136,15 @@ fun ProjectWorkspaceScreen(
                         )
                     }
                     Button(
-                        onClick = {
-                            onSelectTab(WorkspaceTab.BUILD_APK)
-                            onStartBuild()
-                        },
+                        onClick = { onSelectTab(WorkspaceTab.BUILD_APK) },
                         modifier = Modifier.testTag("workspace_quick_build_btn")
                     ) {
                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Build")
+                        Text("CI Build")
                     }
                 }
 
-                // Workspace Tab Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -185,7 +184,6 @@ fun ProjectWorkspaceScreen(
             }
         }
 
-        // Active Tab Body
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -201,7 +199,7 @@ fun ProjectWorkspaceScreen(
                                 reloadNonce = previewReloadNonce
                             )
                             MrvnSurfaceCard {
-                                Text("Build Readiness Summary", style = MaterialTheme.typography.titleSmall)
+                                Text("Gradle Project Summary", style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(6.dp))
                                 Text("Type: ${project.appType.label} • Orientation: ${project.orientation.label}", style = MaterialTheme.typography.bodySmall)
                                 Text(
@@ -259,10 +257,13 @@ fun ProjectWorkspaceScreen(
                     WorkspaceTab.BUILD_APK -> {
                         WorkspaceBuildTab(
                             project = project,
-                            buildStage = buildStage,
-                            buildLogs = buildLogs,
-                            buildResult = buildResult,
-                            onStartBuild = onStartBuild,
+                            gitHubConfig = gitHubConfig,
+                            runState = gitHubBuildState,
+                            onSaveGitHubConfig = onSaveGitHubConfig,
+                            onPushAndBuild = onPushAndBuild,
+                            onRefreshStatus = onRefreshRunStatus,
+                            onDownloadArtifact = onDownloadArtifact,
+                            onExportGradleZip = onExportGradleZip,
                             onFeedback = onFeedback
                         )
                     }

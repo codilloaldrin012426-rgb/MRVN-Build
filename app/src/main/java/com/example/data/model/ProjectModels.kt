@@ -1,14 +1,11 @@
 package com.example.data.model
 
 enum class AppType(val label: String, val subtitle: String) {
-    WEBVIEW_APP("WebView App", "Convert live website into native Android shell"),
-    BLANK_APP("Blank App", "Clean starter project with editable Java & XML"),
-    WEB_APP_TO_APK("Web App to APK", "PWA & responsive web app wrapper with offline cache"),
-    HTML_TO_APK("HTML to APK", "Bundle local HTML, CSS, JS, or ZIP archive"),
-    EBOOK_APP("Ebook App", "Chapter reader with dark/sepia mode & bookmarks"),
-    MUSIC_APP("Music App", "Streaming audio player with playlist & visualizer"),
-    BUSINESS_APP("Business App", "Company profile, catalog, & appointment form"),
-    GAME_WEB_APP("Game Web App", "Fullscreen HTML5 Canvas game container")
+    WEBVIEW_APP("WebView App", "Wrap a live website URL in a Kotlin WebView shell"),
+    HTML_TO_APK("HTML / ZIP App", "Bundle local HTML, CSS, JS, or ZIP into /assets"),
+    WEB_APP_TO_APK("PWA / Web App", "Responsive web app with DOM storage & offline cache"),
+    GAME_WEB_APP("HTML5 Game App", "Fullscreen landscape/portrait WebView game container"),
+    BLANK_APP("Blank Starter", "Minimal Gradle + MainActivity.kt starter project")
 }
 
 enum class WebSourceMode(val label: String) {
@@ -31,32 +28,11 @@ enum class AppFontChoice(val label: String, val cssFamily: String) {
     SANS_SERIF("Clean Sans", "system-ui, sans-serif")
 }
 
-enum class BuildStage(val label: String, val stepIndex: Int) {
-    IDLE("Ready to Build", 0),
-    INITIALIZING("Initializing", 1),
-    COMPILING("Compiling", 2),
-    PACKAGING("Packaging", 3),
-    SIGNING("Signing", 4),
-    DONE("Done", 5),
-    FAILED("Failed", -1)
-}
-
-enum class LogLevel {
-    INFO, STEP, SUCCESS, WARN, ERROR
-}
-
-data class BuildLogEntry(
-    val timestamp: String,
-    val stage: BuildStage,
-    val message: String,
-    val level: LogLevel = LogLevel.INFO
-)
-
 enum class CodeLanguage(val label: String, val extension: String) {
-    JAVA("Java", "java"),
     KOTLIN("Kotlin", "kt"),
     XML("XML", "xml"),
-    GRADLE("Gradle", "gradle"),
+    GRADLE("Gradle KTS", "kts"),
+    YAML("YAML", "yml"),
     HTML("HTML", "html"),
     CSS("CSS", "css"),
     JS("JavaScript", "js")
@@ -84,15 +60,6 @@ data class TemplateItem(
     val jsContent: String
 )
 
-data class GuideArticle(
-    val id: String,
-    val title: String,
-    val category: String,
-    val readMinutes: Int,
-    val summary: String,
-    val body: String
-)
-
 data class KeystoreInfo(
     val debugAlias: String,
     val releaseAlias: String,
@@ -104,26 +71,56 @@ data class KeystoreInfo(
     val keystorePath: String
 )
 
-data class BuildResultSummary(
-    val buildId: Long,
-    val projectId: Long,
-    val appName: String,
-    val packageName: String,
-    val versionName: String,
-    val versionCode: Int,
-    val signedApkPath: String,
-    val unsignedApkPath: String,
-    val studioZipPath: String,
-    val apkSizeBytes: Long,
-    val buildDurationMs: Long,
-    val sha256Checksum: String,
-    val timestamp: Long
+data class GitHubConfig(
+    val owner: String = "",
+    val repo: String = "",
+    val branch: String = "main",
+    val workflowFile: String = "build-apk.yml",
+    val personalAccessToken: String = ""
+) {
+    val isConfigured: Boolean
+        get() = owner.isNotBlank() && repo.isNotBlank() && personalAccessToken.isNotBlank()
+}
+
+data class GitHubJobStep(
+    val number: Int,
+    val name: String,
+    val status: String,
+    val conclusion: String?
+)
+
+data class GitHubArtifactInfo(
+    val id: Long,
+    val name: String,
+    val sizeInBytes: Long,
+    val archiveDownloadUrl: String
+)
+
+data class GitHubBuildRunState(
+    val isWorking: Boolean = false,
+    val actionMessage: String = "",
+    val runId: Long? = null,
+    val status: String = "idle", // idle, dispatching, queued, in_progress, completed
+    val conclusion: String? = null, // success, failure, cancelled, etc.
+    val htmlUrl: String = "",
+    val headSha: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val steps: List<GitHubJobStep> = emptyList(),
+    val artifacts: List<GitHubArtifactInfo> = emptyList(),
+    val errorLogs: String = "",
+    val downloadedApkPath: String = "",
+    val downloadedApkSizeBytes: Long = 0L,
+    val downloadedApkSha256: String = "",
+    val hasClassesDex: Boolean = false,
+    val hasAndroidManifest: Boolean = false,
+    val hasResourcesArsc: Boolean = false
 )
 
 data class ProjectConfig(
     val id: Long = 0,
-    val appName: String = "My Web App",
-    val packageName: String = "com.mrvn.myapp",
+    val appName: String = "My WebView App",
+    val packageName: String = "com.mrvn.webviewapp",
     val versionName: String = "1.0.0",
     val versionCode: Int = 1,
     val appType: AppType = AppType.WEBVIEW_APP,
@@ -132,9 +129,9 @@ data class ProjectConfig(
     val iconUri: String = "",
     val splashLogoUri: String = "",
     val splashEnabled: Boolean = true,
-    val splashDurationMs: Int = 1800,
+    val splashDurationMs: Int = 1500,
     val splashBackgroundHex: String = "#120B2E",
-    val splashTitle: String = "Powered by MRVN Engine",
+    val splashTitle: String = "My WebView App",
     // WebView Pro flags
     val jsEnabled: Boolean = true,
     val domStorageEnabled: Boolean = true,

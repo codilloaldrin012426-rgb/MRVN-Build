@@ -91,9 +91,8 @@ fun MrvnBuilderApp(viewModel: BuilderViewModel) {
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
     val editorDirty by viewModel.editorDirty.collectAsStateWithLifecycle()
-    val buildStage by viewModel.buildStage.collectAsStateWithLifecycle()
-    val buildLogs by viewModel.buildLogs.collectAsStateWithLifecycle()
-    val lastBuildResult by viewModel.lastBuildResult.collectAsStateWithLifecycle()
+    val gitHubConfig by viewModel.gitHubConfig.collectAsStateWithLifecycle()
+    val gitHubBuildState by viewModel.gitHubBuildState.collectAsStateWithLifecycle()
     val keystoreInfo by viewModel.keystoreInfo.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val assetFilePaths by viewModel.assetFilePaths.collectAsStateWithLifecycle()
@@ -182,6 +181,7 @@ fun MrvnBuilderApp(viewModel: BuilderViewModel) {
                         DashboardScreen(
                             projects = projects,
                             builds = buildHistory,
+                            gitHubConfig = gitHubConfig,
                             onNavigate = { viewModel.navigateTo(it) },
                             onOpenProject = { id -> viewModel.openProjectWorkspace(id, WorkspaceTab.PREVIEW) },
                             onAboutClick = { showAboutDialog = true },
@@ -226,9 +226,11 @@ fun MrvnBuilderApp(viewModel: BuilderViewModel) {
                         SettingsScreen(
                             preferences = preferences,
                             keystoreInfo = keystoreInfo,
+                            gitHubConfig = gitHubConfig,
                             onToggleDarkTheme = { viewModel.setBuilderDarkTheme(it) },
                             onToggleAutoSave = { viewModel.setEditorAutoSave(it) },
                             onToggleSignRelease = { viewModel.setDefaultSignRelease(it) },
+                            onSaveGitHubConfig = { cfg -> viewModel.saveGitHubConfig(cfg) },
                             onRegenerateKeystore = { viewModel.regenerateKeystore() },
                             onOpenAbout = { showAboutDialog = true },
                             modifier = contentModifier
@@ -250,9 +252,8 @@ fun MrvnBuilderApp(viewModel: BuilderViewModel) {
                             canRedo = canRedo,
                             editorDirty = editorDirty,
                             autoSaveEnabled = preferences.codeEditorAutoSave,
-                            buildStage = buildStage,
-                            buildLogs = buildLogs,
-                            buildResult = lastBuildResult,
+                            gitHubConfig = gitHubConfig,
+                            gitHubBuildState = gitHubBuildState,
                             onSelectTab = { viewModel.selectWorkspaceTab(it) },
                             onUpdateProject = { transform -> viewModel.updateActiveProject(transform) },
                             onImportHtmlOrZip = { uri -> viewModel.importHtmlOrZip(uri) },
@@ -263,7 +264,14 @@ fun MrvnBuilderApp(viewModel: BuilderViewModel) {
                             onSaveCode = { viewModel.saveCurrentCodeFile(silent = false) },
                             onResetCode = { viewModel.resetCurrentCodeFile() },
                             onFindReplaceAll = { f, r -> viewModel.findAndReplaceAll(f, r) },
-                            onStartBuild = { viewModel.triggerOneClickBuild() },
+                            onSaveGitHubConfig = { cfg -> viewModel.saveGitHubConfig(cfg) },
+                            onPushAndBuild = { viewModel.pushAndTriggerGitHubBuild() },
+                            onRefreshRunStatus = { viewModel.refreshGitHubRunStatus() },
+                            onDownloadArtifact = { art -> viewModel.downloadAndVerifyArtifact(art) },
+                            onExportGradleZip = {
+                                val p = activeProject ?: error("No active project")
+                                viewModel.exportRealGradleProjectZip(p)
+                            },
                             onFeedback = { msg -> viewModel.showMessage(msg) },
                             modifier = contentModifier
                         )

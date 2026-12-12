@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,14 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +34,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,13 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.BuildRecordEntity
-import com.example.data.model.GuideArticle
+import com.example.data.model.GitHubConfig
 import com.example.data.model.ProjectConfig
-import com.example.data.templates.TemplatesRepository
 import com.example.ui.components.MrvnGradientButton
 import com.example.ui.components.MrvnSurfaceCard
 import com.example.ui.components.ProjectIconBadge
-import com.example.ui.theme.MrvnBlue
+import com.example.ui.theme.MrvnAmber
 import com.example.ui.theme.MrvnCyan
 import com.example.ui.theme.MrvnEmerald
 import com.example.ui.theme.MrvnPurple
@@ -71,13 +64,12 @@ import com.example.viewmodel.AppDestination
 fun DashboardScreen(
     projects: List<ProjectConfig>,
     builds: List<BuildRecordEntity>,
+    gitHubConfig: GitHubConfig,
     onNavigate: (AppDestination) -> Unit,
     onOpenProject: (Long) -> Unit,
     onAboutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeArticle by remember { mutableStateOf<GuideArticle?>(null) }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -102,10 +94,7 @@ fun DashboardScreen(
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(
-                                    Color(0xBB090714),
-                                    Color(0xE6120B2E)
-                                )
+                                listOf(Color(0xBB090714), Color(0xE6120B2E))
                             )
                         )
                 )
@@ -120,19 +109,19 @@ fun DashboardScreen(
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
-                            "MRVN AI • APK BUILD ENGINE v2.4",
+                            "MRVN APK BUILDER PRO • GITHUB ACTIONS CI",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MrvnCyan
                         )
                     }
                     Text(
-                        "Build Android APKs\nFrom Web, HTML & Code",
+                        "Real Android Gradle\n& GitHub Actions Builder",
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
                     )
                     Text(
-                        "Convert websites or ZIP bundles into signed APK archives & Android Studio projects with live preview and AdMob.",
+                        "Generate real Android Kotlin/Gradle projects, push to GitHub, run ./gradlew assembleRelease, and download verified signed APKs.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFD8D0F5)
                     )
@@ -157,14 +146,14 @@ fun DashboardScreen(
                         ) {
                             Icon(Icons.Filled.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("22 Templates")
+                            Text("Starter")
                         }
                     }
                 }
             }
         }
 
-        // Studio Metrics Strip
+        // Real Metrics Strip
         item {
             Row(
                 modifier = Modifier
@@ -173,118 +162,28 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 StatChipCard("Projects", "${projects.size}", Icons.Filled.Code, MrvnPurpleBright)
-                StatChipCard("Built APKs", "${builds.size}", Icons.Filled.Build, MrvnCyan)
-                StatChipCard("Templates", "${TemplatesRepository.allTemplates.size}", Icons.Filled.Apps, MrvnBlue)
-                StatChipCard("Keystore", "RSA-2048", Icons.Filled.Security, MrvnEmerald)
-            }
-        }
-
-        // Quick Tools Row
-        item {
-            Text("Quick Builder Actions", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuickActionTile(
-                    title = "WebView Converter",
-                    subtitle = "URL to APK",
-                    icon = Icons.Filled.Language,
-                    tint = MrvnCyan,
-                    onClick = { onNavigate(AppDestination.CREATE_PROJECT) },
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "My Projects",
-                    subtitle = "${projects.size} ready",
-                    icon = Icons.Filled.Code,
-                    tint = MrvnPurpleBright,
-                    onClick = { onNavigate(AppDestination.MY_PROJECTS) },
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionTile(
-                    title = "Build History",
-                    subtitle = "${builds.size} exports",
-                    icon = Icons.Filled.Build,
-                    tint = MrvnEmerald,
-                    onClick = { onNavigate(AppDestination.BUILD_HISTORY) },
-                    modifier = Modifier.weight(1f)
+                StatChipCard("Verified APKs", "${builds.size}", Icons.Filled.Build, MrvnCyan)
+                StatChipCard(
+                    label = "GitHub CI",
+                    value = if (gitHubConfig.isConfigured) "${gitHubConfig.owner}/${gitHubConfig.repo}" else "Not Connected",
+                    icon = if (gitHubConfig.isConfigured) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                    tint = if (gitHubConfig.isConfigured) MrvnEmerald else MrvnAmber
                 )
             }
         }
 
-        // Recent Projects
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Recent Projects", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { onNavigate(AppDestination.MY_PROJECTS) }) {
-                    Text("View All (${projects.size})")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                projects.take(6).forEach { project ->
-                    MrvnSurfaceCard(
-                        onClick = { onOpenProject(project.id) },
-                        modifier = Modifier
-                            .width(220.dp)
-                            .testTag("recent_project_${project.id}")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProjectIconBadge(
-                                appName = project.appName,
-                                iconUri = project.iconUri,
-                                primaryHex = project.primaryColorHex,
-                                accentHex = project.themeColorHex,
-                                size = 44.dp
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    project.appName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    project.packageName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Surface(
-                                color = MrvnPurple.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    project.appType.label,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MrvnCyan
-                                )
-                            }
+        // GitHub Connection Quick Status
+        if (!gitHubConfig.isConfigured) {
+            item {
+                MrvnSurfaceCard(onClick = { onNavigate(AppDestination.SETTINGS) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MrvnAmber, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Connect GitHub Actions to Build Real APKs", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "v${project.versionName}",
-                                style = MaterialTheme.typography.labelSmall,
+                                "Set your GitHub Owner, Repo, and PAT in Settings to compile real signed APKs via ./gradlew assembleRelease.",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -293,36 +192,106 @@ fun DashboardScreen(
             }
         }
 
-        // Developer Knowledge Base Articles (Original Content)
+        // Projects Section (Real Empty State or Real User Projects)
         item {
-            Text("Builder Guides & Architecture", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TemplatesRepository.guideArticles.forEach { article ->
-                    MrvnSurfaceCard(onClick = { activeArticle = article }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Article,
-                                contentDescription = null,
-                                tint = MrvnCyan,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(article.title, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "${article.category} • ${article.readMinutes} min read",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MrvnPurpleBright
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Your Projects", style = MaterialTheme.typography.titleLarge)
+                if (projects.isNotEmpty()) {
+                    TextButton(onClick = { onNavigate(AppDestination.MY_PROJECTS) }) {
+                        Text("View All (${projects.size})")
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+
+            if (projects.isEmpty()) {
+                MrvnSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = MrvnCyan, modifier = Modifier.size(32.dp))
+                        Text("No projects yet. Create one.", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            article.summary,
+                            "Create a WebView or HTML/ZIP project to generate real Gradle source files.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        MrvnGradientButton(
+                            text = "Create Project",
+                            icon = Icons.Filled.AddCircle,
+                            onClick = { onNavigate(AppDestination.CREATE_PROJECT) }
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    projects.take(6).forEach { project ->
+                        MrvnSurfaceCard(
+                            onClick = { onOpenProject(project.id) },
+                            modifier = Modifier
+                                .width(220.dp)
+                                .testTag("recent_project_${project.id}")
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ProjectIconBadge(
+                                    appName = project.appName,
+                                    iconUri = project.iconUri,
+                                    primaryHex = project.primaryColorHex,
+                                    accentHex = project.themeColorHex,
+                                    size = 44.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        project.appName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        project.packageName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = MrvnPurple.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        project.appType.label,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MrvnCyan
+                                    )
+                                }
+                                Text(
+                                    "v${project.versionName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -355,28 +324,6 @@ fun DashboardScreen(
                 }
             }
         }
-    }
-
-    activeArticle?.let { article ->
-        AlertDialog(
-            onDismissRequest = { activeArticle = null },
-            title = { Text(article.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "${article.category} • ${article.readMinutes} min read",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MrvnCyan
-                    )
-                    Text(article.body, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeArticle = null }) {
-                    Text("Got it")
-                }
-            }
-        )
     }
 }
 
@@ -411,22 +358,5 @@ private fun StatChipCard(
                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-@Composable
-private fun QuickActionTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    MrvnSurfaceCard(onClick = onClick, modifier = modifier) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

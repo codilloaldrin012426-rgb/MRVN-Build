@@ -86,7 +86,7 @@ fun CodeEditorPanel(
     var replaceQuery by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
 
-    val language = selectedFile?.language ?: CodeLanguage.JAVA
+    val language = selectedFile?.language ?: CodeLanguage.KOTLIN
     val isDark = true // Code pane always uses crisp dark IDE surface for syntax legibility
     val visualTransformation = remember(language, isDark) {
         VisualTransformation { text ->

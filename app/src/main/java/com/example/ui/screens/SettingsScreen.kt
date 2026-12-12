@@ -24,11 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.BuilderPreferences
+import com.example.data.model.GitHubConfig
 import com.example.data.model.KeystoreInfo
 import com.example.ui.components.MrvnGradientButton
 import com.example.ui.components.MrvnSurfaceCard
@@ -185,9 +188,11 @@ private class OwnerPinVault(context: Context) {
 fun SettingsScreen(
     preferences: BuilderPreferences,
     keystoreInfo: KeystoreInfo?,
+    gitHubConfig: GitHubConfig,
     onToggleDarkTheme: (Boolean) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
     onToggleSignRelease: (Boolean) -> Unit,
+    onSaveGitHubConfig: (GitHubConfig) -> Unit,
     onRegenerateKeystore: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
@@ -214,7 +219,13 @@ fun SettingsScreen(
     var showRegenerateConfirmDialog by remember { mutableStateOf(false) }
     var confirmYesInput by remember { mutableStateOf("") }
 
-    // Live 1-minute lockout countdown
+    // GitHub Actions settings fields
+    var ghOwner by remember(gitHubConfig.owner) { mutableStateOf(gitHubConfig.owner) }
+    var ghRepo by remember(gitHubConfig.repo) { mutableStateOf(gitHubConfig.repo) }
+    var ghBranch by remember(gitHubConfig.branch) { mutableStateOf(gitHubConfig.branch) }
+    var ghWorkflow by remember(gitHubConfig.workflowFile) { mutableStateOf(gitHubConfig.workflowFile) }
+    var ghPat by remember(gitHubConfig.personalAccessToken) { mutableStateOf(gitHubConfig.personalAccessToken) }
+
     LaunchedEffect(lockoutUntilMs) {
         while (lockoutUntilMs > 0L) {
             val remainingMs = lockoutUntilMs - System.currentTimeMillis()
@@ -246,13 +257,12 @@ fun SettingsScreen(
         item {
             Text("Studio Settings", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Configure builder appearance, code editor automation, and RSA signing keys.",
+                "Configure builder appearance, GitHub Actions CI credentials, and protected RSA signing keys.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // Lockout Warning Banner (3 failed attempts -> 1 minute lock)
         if (isSettingsLocked) {
             item {
                 Surface(
@@ -265,12 +275,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = MrvnRose,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = MrvnRose, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
@@ -289,7 +294,6 @@ fun SettingsScreen(
             }
         }
 
-        // First-Open Owner PIN Setup
         if (!hasOwnerPin) {
             item {
                 MrvnSurfaceCard {
@@ -317,9 +321,7 @@ fun SettingsScreen(
                         singleLine = true,
                         enabled = !isSettingsLocked,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("setup_owner_pin_input")
+                        modifier = Modifier.fillMaxWidth().testTag("setup_owner_pin_input")
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -334,9 +336,7 @@ fun SettingsScreen(
                         singleLine = true,
                         enabled = !isSettingsLocked,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("confirm_owner_pin_input")
+                        modifier = Modifier.fillMaxWidth().testTag("confirm_owner_pin_input")
                     )
                     if (setupError != null) {
                         Spacer(Modifier.height(6.dp))
@@ -368,6 +368,94 @@ fun SettingsScreen(
             }
         }
 
+        // GitHub Actions Repository & Encrypted PAT Settings
+        item {
+            MrvnSurfaceCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Cloud, contentDescription = null, tint = MrvnCyan, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("GitHub Actions Build Server", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "APKs are compiled exclusively on GitHub Actions using ./gradlew assembleRelease. Your token is stored encrypted in AndroidKeyStore.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = ghOwner,
+                    onValueChange = { ghOwner = it },
+                    label = { Text("GitHub Owner") },
+                    singleLine = true,
+                    enabled = !isSettingsLocked,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = ghRepo,
+                    onValueChange = { ghRepo = it },
+                    label = { Text("Repository Name") },
+                    singleLine = true,
+                    enabled = !isSettingsLocked,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = ghBranch,
+                        onValueChange = { ghBranch = it },
+                        label = { Text("Branch") },
+                        singleLine = true,
+                        enabled = !isSettingsLocked,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = ghWorkflow,
+                        onValueChange = { ghWorkflow = it },
+                        label = { Text("Workflow File") },
+                        singleLine = true,
+                        enabled = !isSettingsLocked,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = ghPat,
+                    onValueChange = { ghPat = it },
+                    label = { Text("GitHub Personal Access Token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    enabled = !isSettingsLocked,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(
+                    enabled = !isSettingsLocked,
+                    onClick = {
+                        onSaveGitHubConfig(
+                            GitHubConfig(
+                                owner = ghOwner.trim(),
+                                repo = ghRepo.trim(),
+                                branch = ghBranch.trim().ifBlank { "main" },
+                                workflowFile = ghWorkflow.trim().ifBlank { "build-apk.yml" },
+                                personalAccessToken = ghPat.trim()
+                            )
+                        )
+                    }
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save & Test GitHub Connection")
+                }
+            }
+        }
+
         // Studio Preferences
         item {
             MrvnSurfaceCard {
@@ -385,7 +473,7 @@ fun SettingsScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SettingToggleRow(
                     title = "Code Editor Auto-Save",
-                    subtitle = "Automatically write Java, XML & HTML edits",
+                    subtitle = "Automatically write Kotlin, XML & HTML edits",
                     checked = preferences.codeEditorAutoSave,
                     enabled = !isSettingsLocked,
                     onCheckedChange = onToggleAutoSave,
@@ -394,7 +482,7 @@ fun SettingsScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SettingToggleRow(
                     title = "Auto-Sign Release APKs",
-                    subtitle = "Sign output archives with RSA-2048 release key",
+                    subtitle = "Use GitHub Secrets release keystore in assembleRelease",
                     checked = preferences.defaultSignReleaseApk,
                     enabled = !isSettingsLocked,
                     onCheckedChange = onToggleSignRelease,
@@ -436,17 +524,12 @@ fun SettingsScreen(
                     Text("Algorithm: ${keystoreInfo.algorithm}", style = MaterialTheme.typography.labelSmall, color = MrvnCyan)
                     Spacer(Modifier.height(6.dp))
 
-                    // Read-only, non-copyable, non-editable Fingerprints
                     DisableSelection {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("SHA-256 Fingerprint:", style = MaterialTheme.typography.labelMedium)
                                 Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Read-Only",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MrvnAmber
-                                )
+                                Text("Read-Only", style = MaterialTheme.typography.labelSmall, color = MrvnAmber)
                             }
                             Text(
                                 text = keystoreInfo.sha256Fingerprint,
@@ -457,11 +540,7 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("SHA-1 Fingerprint:", style = MaterialTheme.typography.labelMedium)
                                 Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Read-Only",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MrvnAmber
-                                )
+                                Text("Read-Only", style = MaterialTheme.typography.labelSmall, color = MrvnAmber)
                             }
                             Text(
                                 text = keystoreInfo.sha1Fingerprint,
@@ -486,11 +565,7 @@ fun SettingsScreen(
                     }
 
                     !isOwnerUnlocked -> {
-                        Text(
-                            "Owner Verification Required",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MrvnCyan
-                        )
+                        Text("Owner Verification Required", style = MaterialTheme.typography.titleSmall, color = MrvnCyan)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Enter your Owner PIN to reveal the Regenerate Keystore control.",
@@ -510,9 +585,7 @@ fun SettingsScreen(
                             singleLine = true,
                             enabled = !isSettingsLocked,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("verify_owner_pin_input")
+                            modifier = Modifier.fillMaxWidth().testTag("verify_owner_pin_input")
                         )
                         if (verifyError != null) {
                             Spacer(Modifier.height(6.dp))
@@ -584,27 +657,19 @@ fun SettingsScreen(
 
         // Developer & About Footer
         item {
-            MrvnSurfaceCard(
-                onClick = if (!isSettingsLocked) onOpenAbout else null
-            ) {
+            MrvnSurfaceCard(onClick = if (!isSettingsLocked) onOpenAbout else null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(R.drawable.img_dev_avatar),
                         contentDescription = "MRVN AI Developer",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("About MRVN AI", style = MaterialTheme.typography.titleMedium, color = MrvnCyan)
                         Text("Developer: Marvin Codillo", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "marvincodillo207@gmail.com",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MrvnPurpleBright
-                        )
+                        Text("marvincodillo207@gmail.com", style = MaterialTheme.typography.labelSmall, color = MrvnPurpleBright)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -625,7 +690,6 @@ fun SettingsScreen(
         }
     }
 
-    // Type "YES" Confirmation Dialog for Regenerate Keystore
     if (showRegenerateConfirmDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -639,23 +703,17 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Regenerating creates new Debug and Release RSA-2048 keys. Future APKs will use the new signing signature.",
+                        "Regenerating creates new Debug and Release RSA-2048 keys. Future builds using this keystore will use the new signature.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text(
-                        "Type YES below to confirm:",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MrvnCyan
-                    )
+                    Text("Type YES below to confirm:", style = MaterialTheme.typography.labelLarge, color = MrvnCyan)
                     OutlinedTextField(
                         value = confirmYesInput,
                         onValueChange = { confirmYesInput = it },
                         label = { Text("Type YES") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("confirm_yes_input")
+                        modifier = Modifier.fillMaxWidth().testTag("confirm_yes_input")
                     )
                 }
             },

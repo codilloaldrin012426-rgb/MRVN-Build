@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
@@ -85,9 +87,9 @@ fun BuildHistoryScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(12.dp))
-        Text("Build History (${builds.size})", style = MaterialTheme.typography.headlineSmall)
+        Text("Verified Build History (${builds.size})", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Download signed or unsigned APKs, export Studio ZIPs, share, or launch installer.",
+            "Only real APKs compiled on GitHub Actions and verified for classes.dex, AndroidManifest.xml, and resources.arsc appear here.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -99,9 +101,9 @@ fun BuildHistoryScreen(
                     Icon(Icons.Filled.History, contentDescription = null, tint = MrvnCyan, modifier = Modifier.size(32.dp))
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("No APKs built yet", style = MaterialTheme.typography.titleMedium)
+                        Text("No verified APK builds yet", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Open any project in Studio and tap One-Click BUILD APK to generate signed and unsigned APKs.",
+                            "Open a project, connect GitHub Actions in the GitHub Build tab, and fetch a real release APK artifact.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,7 +126,7 @@ fun BuildHistoryScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(record.appName, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${record.packageName} • v${record.versionName} (${record.versionCode})",
+                                    "${record.packageName} • v${record.versionName} (${record.versionCode}) • Run #${record.githubRunId}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MrvnCyan
                                 )
@@ -149,7 +151,15 @@ fun BuildHistoryScreen(
                                 ) {
                                     Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = MrvnEmerald, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("RSA Signed", style = MaterialTheme.typography.labelSmall, color = MrvnEmerald)
+                                    Text(
+                                        if (record.hasClassesDex && record.hasAndroidManifest && record.hasResourcesArsc) {
+                                            "DEX + Manifest + ARSC Verified"
+                                        } else {
+                                            "Unverified"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MrvnEmerald
+                                    )
                                 }
                             }
                             Surface(
@@ -164,7 +174,7 @@ fun BuildHistoryScreen(
                                 )
                             }
                             Text(
-                                "${record.buildDurationMs} ms • ${dateFormat.format(Date(record.builtAt))}",
+                                dateFormat.format(Date(record.builtAt)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.CenterVertically)
@@ -178,23 +188,14 @@ fun BuildHistoryScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    val file = File(record.signedApkPath)
+                                    val file = File(record.apkPath)
                                     pendingSaveFile = file
                                     saveSafLauncher.launch(file.name)
                                 }
                             ) {
                                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Download APK")
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    val file = File(record.unsignedApkPath)
-                                    pendingSaveFile = file
-                                    saveSafLauncher.launch(file.name)
-                                }
-                            ) {
-                                Text("Unsigned APK")
+                                Text("Save APK")
                             }
                             OutlinedButton(
                                 onClick = {
@@ -205,13 +206,13 @@ fun BuildHistoryScreen(
                             ) {
                                 Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Studio ZIP")
+                                Text("Gradle ZIP")
                             }
                             FilledTonalButton(
                                 onClick = {
                                     val ok = ApkExportHelper.shareFile(
                                         context,
-                                        File(record.signedApkPath),
+                                        File(record.apkPath),
                                         "application/vnd.android.package-archive",
                                         "Share ${record.appName} APK"
                                     )
@@ -224,15 +225,28 @@ fun BuildHistoryScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val result = ApkExportHelper.openApkInstaller(context, File(record.signedApkPath))
+                                    val result = ApkExportHelper.openApkInstaller(context, File(record.apkPath))
                                     if (result.isFailure) {
-                                        onFeedback("Package installer blocked or unavailable; use Download APK or Studio ZIP.")
+                                        onFeedback("Package installer unavailable; use Save APK.")
                                     }
                                 }
                             ) {
                                 Icon(Icons.Filled.InstallMobile, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Install")
+                            }
+                            if (record.githubRunUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(record.githubRunUrl)))
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("GitHub Run")
+                                }
                             }
                         }
                     }

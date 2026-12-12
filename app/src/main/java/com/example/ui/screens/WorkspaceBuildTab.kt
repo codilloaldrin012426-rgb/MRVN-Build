@@ -1,11 +1,12 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +19,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -34,12 +38,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,33 +53,47 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.data.model.BuildLogEntry
-import com.example.data.model.BuildResultSummary
-import com.example.data.model.BuildStage
-import com.example.data.model.LogLevel
+import com.example.data.model.GitHubArtifactInfo
+import com.example.data.model.GitHubBuildRunState
+import com.example.data.model.GitHubConfig
 import com.example.data.model.ProjectConfig
 import com.example.engine.ApkExportHelper
 import com.example.ui.components.MrvnGradientButton
 import com.example.ui.components.MrvnSurfaceCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.MrvnAmber
 import com.example.ui.theme.MrvnCyan
 import com.example.ui.theme.MrvnEmerald
 import com.example.ui.theme.MrvnPurple
+import com.example.ui.theme.MrvnRose
+import kotlinx.coroutines.launch
 import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkspaceBuildTab(
     project: ProjectConfig,
-    buildStage: BuildStage,
-    buildLogs: List<BuildLogEntry>,
-    buildResult: BuildResultSummary?,
-    onStartBuild: () -> Unit,
+    gitHubConfig: GitHubConfig,
+    runState: GitHubBuildRunState,
+    onSaveGitHubConfig: (GitHubConfig) -> Unit,
+    onPushAndBuild: () -> Unit,
+    onRefreshStatus: () -> Unit,
+    onDownloadArtifact: (GitHubArtifactInfo) -> Unit,
+    onExportGradleZip: suspend () -> File,
     onFeedback: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingSaveFile by remember { mutableStateOf<File?>(null) }
+
+    var ownerInput by remember(gitHubConfig.owner) { mutableStateOf(gitHubConfig.owner) }
+    var repoInput by remember(gitHubConfig.repo) { mutableStateOf(gitHubConfig.repo) }
+    var branchInput by remember(gitHubConfig.branch) { mutableStateOf(gitHubConfig.branch) }
+    var workflowInput by remember(gitHubConfig.workflowFile) { mutableStateOf(gitHubConfig.workflowFile) }
+    var patInput by remember(gitHubConfig.personalAccessToken) { mutableStateOf(gitHubConfig.personalAccessToken) }
+    var showRepoEditor by remember(gitHubConfig.isConfigured) { mutableStateOf(!gitHubConfig.isConfigured) }
 
     val saveSafLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -81,22 +101,110 @@ fun WorkspaceBuildTab(
         val src = pendingSaveFile
         if (destUri != null && src != null) {
             val ok = ApkExportHelper.copyFileToSafUri(context, src, destUri)
-            onFeedback(if (ok) "Saved ${src.name} to device storage" else "Could not save file")
+            onFeedback(if (ok) "Saved ${src.name}" else "Failed to export file")
         }
         pendingSaveFile = null
     }
 
-    val isBuilding = buildStage in setOf(
-        BuildStage.INITIALIZING,
-        BuildStage.COMPILING,
-        BuildStage.PACKAGING,
-        BuildStage.SIGNING
-    )
-
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // One-Click Build Hero Card
+        // 1. GitHub Actions Connection Card
         MrvnSurfaceCard {
-            Text("MRVN Build Engine v2.4", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("GitHub Actions Cloud Compiler", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (gitHubConfig.isConfigured) {
+                            "${gitHubConfig.owner}/${gitHubConfig.repo} @ ${gitHubConfig.branch} (${gitHubConfig.workflowFile})"
+                        } else {
+                            "Connect your GitHub repo & PAT to compile real release APKs via ./gradlew assembleRelease"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (gitHubConfig.isConfigured) MrvnCyan else MrvnAmber
+                    )
+                }
+                FilledTonalButton(onClick = { showRepoEditor = !showRepoEditor }) {
+                    Text(if (showRepoEditor) "Hide" else "Configure")
+                }
+            }
+
+            if (showRepoEditor) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = ownerInput,
+                    onValueChange = { ownerInput = it },
+                    label = { Text("GitHub Username / Owner") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("gh_owner_input")
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = repoInput,
+                    onValueChange = { repoInput = it },
+                    label = { Text("Repository Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("gh_repo_input")
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = branchInput,
+                        onValueChange = { branchInput = it },
+                        label = { Text("Branch") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = workflowInput,
+                        onValueChange = { workflowInput = it },
+                        label = { Text("Workflow File") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = patInput,
+                    onValueChange = { patInput = it },
+                    label = { Text("GitHub Personal Access Token (repo + workflow)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("gh_pat_input")
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        onSaveGitHubConfig(
+                            GitHubConfig(
+                                owner = ownerInput.trim(),
+                                repo = repoInput.trim(),
+                                branch = branchInput.trim().ifBlank { "main" },
+                                workflowFile = workflowInput.trim().ifBlank { "build-apk.yml" },
+                                personalAccessToken = patInput.trim()
+                            )
+                        )
+                        showRepoEditor = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("gh_save_config_btn")
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save & Verify GitHub Connection")
+                }
+            }
+        }
+
+        // 2. Real Build Actions
+        MrvnSurfaceCard {
+            Text("Real Android Gradle Build", style = MaterialTheme.typography.titleMedium)
             Text(
                 "${project.appName} • ${project.packageName} • v${project.versionName} (${project.versionCode})",
                 style = MaterialTheme.typography.labelSmall,
@@ -105,105 +213,169 @@ fun WorkspaceBuildTab(
             Spacer(Modifier.height(12.dp))
 
             MrvnGradientButton(
-                text = if (isBuilding) "Building (${buildStage.label})..." else "One-Click BUILD APK",
-                icon = Icons.Filled.Build,
-                enabled = !isBuilding,
-                onClick = onStartBuild,
+                text = if (runState.isWorking) "Communicating with GitHub..." else "Push Gradle Project & Build APK",
+                icon = Icons.Filled.CloudUpload,
+                enabled = !runState.isWorking && gitHubConfig.isConfigured,
+                onClick = onPushAndBuild,
                 modifier = Modifier.fillMaxWidth(),
-                testTag = "one_click_build_apk_btn"
+                testTag = "push_and_build_github_btn"
             )
 
-            Spacer(Modifier.height(14.dp))
-
-            // 5-Stage Stepper
-            val stages = listOf(
-                BuildStage.INITIALIZING,
-                BuildStage.COMPILING,
-                BuildStage.PACKAGING,
-                BuildStage.SIGNING,
-                BuildStage.DONE
-            )
-            val progress = when (buildStage) {
-                BuildStage.IDLE -> 0f
-                BuildStage.INITIALIZING -> 0.2f
-                BuildStage.COMPILING -> 0.45f
-                BuildStage.PACKAGING -> 0.7f
-                BuildStage.SIGNING -> 0.9f
-                BuildStage.DONE -> 1f
-                BuildStage.FAILED -> 0f
-            }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = if (buildStage == BuildStage.DONE) MrvnEmerald else MrvnCyan
-            )
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                stages.forEach { st ->
-                    val reached = buildStage.stepIndex >= st.stepIndex && buildStage != BuildStage.FAILED
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        buildStage == st && isBuilding -> MrvnCyan
-                                        reached -> MrvnEmerald
-                                        else -> MaterialTheme.colorScheme.outline
-                                    }
-                                )
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            st.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (reached) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                FilledTonalButton(
+                    onClick = onRefreshStatus,
+                    enabled = !runState.isWorking && gitHubConfig.isConfigured,
+                    modifier = Modifier.testTag("refresh_github_status_btn")
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Refresh GitHub Run Status")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val zipFile = onExportGradleZip()
+                            pendingSaveFile = zipFile
+                            saveSafLauncher.launch(zipFile.name)
+                        }
+                    },
+                    modifier = Modifier.testTag("export_gradle_zip_btn")
+                ) {
+                    Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Export Real Gradle Project ZIP")
                 }
             }
         }
 
-        // Real-Time Terminal Build Logs
+        // 3. Real GitHub Actions Status & Steps
         MrvnSurfaceCard {
-            Text("Real-Time Build Logs", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF070511))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                    .padding(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (buildLogs.isEmpty()) {
+                Text("GitHub Actions Status", style = MaterialTheme.typography.titleMedium)
+                val badgeColor = when {
+                    runState.status == "completed" && runState.conclusion == "success" -> MrvnEmerald
+                    runState.status == "completed" && runState.conclusion != null -> MrvnRose
+                    runState.status in setOf("queued", "in_progress", "dispatching") -> MrvnCyan
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Surface(
+                    color = badgeColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
                     Text(
-                        "> Ready. Tap 'One-Click BUILD APK' to initialize keystore, compile Java/Manifest/Gradle, package assets, and sign APK.",
-                        fontFamily = JetBrainsMonoFontFamily,
+                        text = buildString {
+                            append(runState.status.uppercase())
+                            if (runState.conclusion != null) append(" • ${runState.conclusion.uppercase()}")
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF8D85B8)
+                        color = badgeColor
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        buildLogs.forEach { log ->
-                            val logColor = when (log.level) {
-                                LogLevel.STEP -> MrvnCyan
-                                LogLevel.SUCCESS -> MrvnEmerald
-                                LogLevel.ERROR -> Color(0xFFF43F5E)
-                                LogLevel.WARN -> Color(0xFFF59E0B)
-                                LogLevel.INFO -> Color(0xFFE2DDF8)
-                            }
+                }
+            }
+
+            if (runState.isWorking || runState.status in setOf("queued", "in_progress", "dispatching")) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MrvnCyan)
+            }
+
+            if (runState.actionMessage.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(runState.actionMessage, style = MaterialTheme.typography.bodySmall)
+            }
+
+            if (runState.runId != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Run #${runState.runId} • Commit ${runState.headSha.take(7)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MrvnCyan
+                )
+            }
+
+            if (runState.htmlUrl.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runState.htmlUrl)))
+                        }
+                    }
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Open Run in GitHub")
+                }
+            }
+
+            if (runState.steps.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Real Job Steps", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    runState.steps.forEach { step ->
+                        val stepColor = when {
+                            step.conclusion == "success" -> MrvnEmerald
+                            step.conclusion == "failure" -> MrvnRose
+                            step.status == "in_progress" -> MrvnCyan
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                "[${log.timestamp}] ${log.message}",
+                                "${step.number}. ${step.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                step.conclusion ?: step.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = stepColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Real Gradle / GitHub Failure Logs
+            if (runState.errorLogs.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MrvnRose.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, MrvnRose.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Error, contentDescription = null, tint = MrvnRose, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Real Build Error Log", style = MaterialTheme.typography.titleSmall, color = MrvnRose)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF070511))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = runState.errorLogs,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = logColor
+                                color = Color(0xFFFCA5A5)
                             )
                         }
                     }
@@ -211,90 +383,94 @@ fun WorkspaceBuildTab(
             }
         }
 
-        // Build Output & Export Actions
-        if (buildResult != null) {
+        // 4. Real Artifacts & Verified APK Actions
+        if (runState.artifacts.isNotEmpty() || runState.downloadedApkPath.isNotBlank()) {
             MrvnSurfaceCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MrvnEmerald, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Signed & Unsigned APKs Ready", style = MaterialTheme.typography.titleMedium, color = MrvnEmerald)
-                }
+                Text("GitHub Build Artifacts", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
-                Text("APK Size: ${ApkExportHelper.formatBytes(buildResult.apkSizeBytes)}", style = MaterialTheme.typography.bodyMedium)
-                Text("Build Time: ${buildResult.buildDurationMs} ms", style = MaterialTheme.typography.bodyMedium)
-                Text("Package: ${buildResult.packageName} • v${buildResult.versionName}", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "SHA-256: ${buildResult.sha256Checksum.take(36)}...",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MrvnCyan
-                )
-                Spacer(Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val file = File(buildResult.signedApkPath)
-                            pendingSaveFile = file
-                            saveSafLauncher.launch(file.name)
-                        },
-                        modifier = Modifier.testTag("download_signed_apk_btn")
+
+                runState.artifacts.forEach { artifact ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Download Signed APK")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(artifact.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Artifact size: ${ApkExportHelper.formatBytes(artifact.sizeInBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MrvnCyan
+                            )
+                        }
+                        Button(
+                            onClick = { onDownloadArtifact(artifact) },
+                            enabled = !runState.isWorking,
+                            modifier = Modifier.testTag("download_artifact_${artifact.id}")
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Fetch & Verify")
+                        }
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            val file = File(buildResult.unsignedApkPath)
-                            pendingSaveFile = file
-                            saveSafLauncher.launch(file.name)
-                        },
-                        modifier = Modifier.testTag("download_unsigned_apk_btn")
+                }
+
+                if (runState.downloadedApkPath.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MrvnEmerald, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Verified Real APK Ready", style = MaterialTheme.typography.titleSmall, color = MrvnEmerald)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("APK Size: ${ApkExportHelper.formatBytes(runState.downloadedApkSizeBytes)}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Verified Entries: classes.dex=${runState.hasClassesDex}, AndroidManifest.xml=${runState.hasAndroidManifest}, resources.arsc=${runState.hasResourcesArsc}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MrvnCyan
+                    )
+                    Text(
+                        "SHA-256: ${runState.downloadedApkSha256.take(32)}...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val apkFile = File(runState.downloadedApkPath)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Download Unsigned APK")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val file = File(buildResult.studioZipPath)
-                            pendingSaveFile = file
-                            saveSafLauncher.launch(file.name)
-                        },
-                        modifier = Modifier.testTag("export_studio_zip_btn")
-                    ) {
-                        Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Export Studio ZIP")
-                    }
-                    FilledTonalButton(
-                        onClick = {
+                        Button(onClick = {
+                            pendingSaveFile = apkFile
+                            saveSafLauncher.launch(apkFile.name)
+                        }) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Save APK")
+                        }
+                        FilledTonalButton(onClick = {
                             val ok = ApkExportHelper.shareFile(
                                 context,
-                                File(buildResult.signedApkPath),
+                                apkFile,
                                 "application/vnd.android.package-archive",
-                                "Share ${buildResult.appName} APK"
+                                "Share ${project.appName} APK"
                             )
-                            if (!ok) onFeedback("Could not share APK")
-                        },
-                        modifier = Modifier.testTag("share_apk_btn")
-                    ) {
-                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Share APK")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val res = ApkExportHelper.openApkInstaller(context, File(buildResult.signedApkPath))
+                            if (!ok) onFeedback("Unable to share APK")
+                        }) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share APK")
+                        }
+                        OutlinedButton(onClick = {
+                            val res = ApkExportHelper.openApkInstaller(context, apkFile)
                             if (res.isFailure) {
-                                onFeedback("Android installer blocked or unavailable; use Download APK or Export Studio ZIP.")
+                                onFeedback("Could not open Android installer; use Save APK.")
                             }
-                        },
-                        modifier = Modifier.testTag("install_apk_btn")
-                    ) {
-                        Icon(Icons.Filled.InstallMobile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Install APK")
+                        }) {
+                            Icon(Icons.Filled.InstallMobile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Install APK")
+                        }
                     }
                 }
             }

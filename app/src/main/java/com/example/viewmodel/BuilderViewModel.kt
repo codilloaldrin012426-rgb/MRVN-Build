@@ -7,18 +7,20 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.BuildRecordEntity
 import com.example.data.local.BuilderPreferences
+import com.example.data.local.GitHubSecurePrefs
 import com.example.data.local.SettingsDataStore
-import com.example.data.model.BuildLogEntry
-import com.example.data.model.BuildResultSummary
-import com.example.data.model.BuildStage
+import com.example.data.model.GitHubArtifactInfo
+import com.example.data.model.GitHubBuildRunState
+import com.example.data.model.GitHubConfig
 import com.example.data.model.KeystoreInfo
 import com.example.data.model.ProjectCodeFile
 import com.example.data.model.ProjectConfig
 import com.example.data.model.TemplateItem
 import com.example.data.repository.BuilderRepository
-import com.example.engine.ApkBuildEngine
+import com.example.engine.GitHubActionsClient
 import com.example.engine.HtmlZipProcessor
 import com.example.engine.KeystoreManager
+import com.example.engine.ProjectMaterializer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,12 +30,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class AppDestination(val title: String) {
     DASHBOARD("Dashboard"),
     MY_PROJECTS("My Projects"),
     CREATE_PROJECT("Create Project"),
-    TEMPLATES("Templates"),
+    TEMPLATES("Starter Template"),
     BUILD_HISTORY("Build History"),
     SETTINGS("Settings"),
     WORKSPACE("Studio Workspace")
@@ -45,24 +48,28 @@ enum class WorkspaceTab(val label: String) {
     CUSTOMIZE("Customize"),
     MONETIZE("Monetize"),
     CODE_EDITOR("Code Editor"),
-    BUILD_APK("Build APK")
+    BUILD_APK("GitHub Build")
 }
 
 class BuilderViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getInstance(application)
     private val settingsStore = SettingsDataStore(application)
+    private val gitHubSecurePrefs = GitHubSecurePrefs(application)
     private val htmlZipProcessor = HtmlZipProcessor(application)
     private val keystoreManager = KeystoreManager(application)
-    private val apkBuildEngine = ApkBuildEngine(application, keystoreManager, htmlZipProcessor)
+    private val projectMaterializer = ProjectMaterializer(application, htmlZipProcessor)
+    private val gitHubActionsClient = GitHubActionsClient()
 
     private val repository = BuilderRepository(
         context = application,
         dao = database.appDao(),
         settingsDataStore = settingsStore,
+        gitHubSecurePrefs = gitHubSecurePrefs,
         htmlZipProcessor = htmlZipProcessor,
         keystoreManager = keystoreManager,
-        apkBuildEngine = apkBuildEngine
+        projectMaterializer = projectMaterializer,
+        gitHubActionsClient = gitHubActionsClient
     )
 
     val projects: StateFlow<List<ProjectConfig>> = repository.projectsFlow
@@ -109,15 +116,13 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     val editorDirty: StateFlow<Boolean> = _editorDirty.asStateFlow()
 
     private var autoSaveJob: Job? = null
+    private var pollJob: Job? = null
 
-    private val _buildStage = MutableStateFlow(BuildStage.IDLE)
-    val buildStage: StateFlow<BuildStage> = _buildStage.asStateFlow()
+    private val _gitHubConfig = MutableStateFlow(GitHubConfig())
+    val gitHubConfig: StateFlow<GitHubConfig> = _gitHubConfig.asStateFlow()
 
-    private val _buildLogs = MutableStateFlow<List<BuildLogEntry>>(emptyList())
-    val buildLogs: StateFlow<List<BuildLogEntry>> = _buildLogs.asStateFlow()
-
-    private val _lastBuildResult = MutableStateFlow<BuildResultSummary?>(null)
-    val lastBuildResult: StateFlow<BuildResultSummary?> = _lastBuildResult.asStateFlow()
+    private val _gitHubBuildState = MutableStateFlow(GitHubBuildRunState())
+    val gitHubBuildState: StateFlow<GitHubBuildRunState> = _gitHubBuildState.asStateFlow()
 
     private val _keystoreInfo = MutableStateFlow<KeystoreInfo?>(null)
     val keystoreInfo: StateFlow<KeystoreInfo?> = _keystoreInfo.asStateFlow()
@@ -133,8 +138,8 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
-            repository.seedInitialDataIfEmpty()
-            _keystoreInfo.value = repository.getKeystoreInfo()
+            _keystoreInfo.value = repository.initializeKeystore()
+            _gitHubConfig.value = repository.loadGitHubConfig()
         }
     }
 
@@ -160,9 +165,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     fun openProjectWorkspace(projectId: Long, initialTab: WorkspaceTab = WorkspaceTab.PREVIEW) {
         _activeProjectId.value = projectId
         _workspaceTab.value = initialTab
-        _buildStage.value = BuildStage.IDLE
-        _buildLogs.value = emptyList()
-        _lastBuildResult.value = null
+        _gitHubBuildState.value = GitHubBuildRunState()
         navigateTo(AppDestination.WORKSPACE)
         refreshWorkspaceFiles(projectId)
     }
@@ -181,7 +184,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     fun createNewProject(config: ProjectConfig, openImmediately: Boolean = true) {
         viewModelScope.launch {
             val id = repository.createProject(config)
-            _snackbarMessage.value = "Created ${config.appName}"
+            _snackbarMessage.value = "Created Android Gradle project: ${config.appName}"
             if (openImmediately) {
                 openProjectWorkspace(id, WorkspaceTab.WEBVIEW)
             } else {
@@ -193,7 +196,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     fun useTemplate(template: TemplateItem) {
         viewModelScope.launch {
             val id = repository.createFromTemplate(template)
-            _snackbarMessage.value = "Template '${template.name}' ready!"
+            _snackbarMessage.value = "Created real WebView Gradle project from starter template"
             openProjectWorkspace(id, WorkspaceTab.PREVIEW)
         }
     }
@@ -232,7 +235,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                 val msg = if (result.hasIndexHtml) {
                     "Imported ${result.importedFiles.size} file(s) into /assets (index.html ready)"
                 } else {
-                    "Imported ${result.importedFiles.size} file(s). Tip: upload index.html for entry."
+                    "Imported ${result.importedFiles.size} file(s). Tip: include index.html."
                 }
                 _snackbarMessage.value = msg
             }.onFailure {
@@ -338,7 +341,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         val proj = activeProject.value ?: return
         val file = _selectedCodeFile.value ?: return
         viewModelScope.launch {
-            repository.saveCodeFile(proj.id, file, _editorContent.value)
+            repository.saveCodeFile(proj, file, _editorContent.value)
             _editorDirty.value = false
             _previewReloadNonce.value += 1
             if (!silent) {
@@ -362,33 +365,155 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun triggerOneClickBuild() {
-        val proj = activeProject.value ?: return
-        if (_buildStage.value in setOf(
-                BuildStage.INITIALIZING,
-                BuildStage.COMPILING,
-                BuildStage.PACKAGING,
-                BuildStage.SIGNING
-            )
-        ) return
+    suspend fun exportRealGradleProjectZip(project: ProjectConfig): File {
+        if (_editorDirty.value) {
+            saveCurrentCodeFile(silent = true)
+        }
+        return repository.exportGradleProjectZip(project)
+    }
 
+    // Real GitHub Actions Configuration & Build Dispatch
+    fun saveGitHubConfig(config: GitHubConfig, verifyAfterSave: Boolean = true) {
+        repository.saveGitHubConfig(config)
+        _gitHubConfig.value = config
+        if (verifyAfterSave && config.isConfigured) {
+            viewModelScope.launch {
+                repository.verifyGitHubRepo(config)
+                    .onSuccess { msg -> _snackbarMessage.value = msg }
+                    .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Verification failed" }
+            }
+        } else {
+            _snackbarMessage.value = "GitHub Actions settings saved securely"
+        }
+    }
+
+    fun pushAndTriggerGitHubBuild() {
+        val proj = activeProject.value ?: return
+        val gh = _gitHubConfig.value
+        if (!gh.isConfigured) {
+            _snackbarMessage.value = "Enter GitHub Owner, Repository, and PAT first."
+            return
+        }
+
+        pollJob?.cancel()
         viewModelScope.launch {
             if (_editorDirty.value) {
                 saveCurrentCodeFile(silent = true)
             }
-            _buildLogs.value = emptyList()
-            _lastBuildResult.value = null
-            runCatching {
-                val summary = repository.buildApk(
-                    config = proj,
-                    onStageChanged = { stage -> _buildStage.value = stage },
-                    onLog = { entry -> _buildLogs.value = _buildLogs.value + entry }
+            _gitHubBuildState.value = GitHubBuildRunState(
+                isWorking = true,
+                status = "dispatching",
+                actionMessage = "Pushing Gradle project to ${gh.owner}/${gh.repo} (${gh.branch}) and dispatching ${gh.workflowFile}..."
+            )
+            repository.pushProjectAndDispatchGitHubBuild(gh, proj)
+                .onSuccess { commitSha ->
+                    _gitHubBuildState.value = _gitHubBuildState.value.copy(
+                        isWorking = false,
+                        status = "queued",
+                        headSha = commitSha,
+                        actionMessage = "Committed ${commitSha.take(7)} & dispatched workflow. Polling GitHub Actions..."
+                    )
+                    delay(2500L)
+                    startPollingGitHubRun()
+                }
+                .onFailure { err ->
+                    _gitHubBuildState.value = GitHubBuildRunState(
+                        isWorking = false,
+                        status = "completed",
+                        conclusion = "failure",
+                        actionMessage = "Failed to push/dispatch workflow",
+                        errorLogs = err.localizedMessage ?: "GitHub API error"
+                    )
+                    _snackbarMessage.value = err.localizedMessage ?: "GitHub push/dispatch failed"
+                }
+        }
+    }
+
+    fun refreshGitHubRunStatus() {
+        val gh = _gitHubConfig.value
+        if (!gh.isConfigured) {
+            _snackbarMessage.value = "GitHub repository and token not configured."
+            return
+        }
+        viewModelScope.launch {
+            _gitHubBuildState.value = _gitHubBuildState.value.copy(isWorking = true)
+            repository.fetchLatestGitHubRun(gh)
+                .onSuccess { state ->
+                    val prevApkPath = _gitHubBuildState.value.downloadedApkPath
+                    val prevSize = _gitHubBuildState.value.downloadedApkSizeBytes
+                    val prevSha = _gitHubBuildState.value.downloadedApkSha256
+                    val prevDex = _gitHubBuildState.value.hasClassesDex
+                    val prevMan = _gitHubBuildState.value.hasAndroidManifest
+                    val prevRes = _gitHubBuildState.value.hasResourcesArsc
+                    _gitHubBuildState.value = state.copy(
+                        downloadedApkPath = prevApkPath,
+                        downloadedApkSizeBytes = prevSize,
+                        downloadedApkSha256 = prevSha,
+                        hasClassesDex = prevDex,
+                        hasAndroidManifest = prevMan,
+                        hasResourcesArsc = prevRes
+                    )
+                }
+                .onFailure { err ->
+                    _gitHubBuildState.value = _gitHubBuildState.value.copy(
+                        isWorking = false,
+                        errorLogs = err.localizedMessage ?: "Unable to fetch workflow run"
+                    )
+                }
+        }
+    }
+
+    private fun startPollingGitHubRun() {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            val gh = _gitHubConfig.value
+            repeat(60) {
+                repository.fetchLatestGitHubRun(gh).onSuccess { state ->
+                    _gitHubBuildState.value = state
+                    if (state.status == "completed") {
+                        return@launch
+                    }
+                }
+                delay(5000L)
+            }
+        }
+    }
+
+    fun downloadAndVerifyArtifact(artifact: GitHubArtifactInfo) {
+        val proj = activeProject.value ?: return
+        val gh = _gitHubConfig.value
+        val runState = _gitHubBuildState.value
+        val runId = runState.runId ?: 0L
+        viewModelScope.launch {
+            _gitHubBuildState.value = _gitHubBuildState.value.copy(
+                isWorking = true,
+                actionMessage = "Downloading ${artifact.name} from GitHub Actions & verifying DEX/Manifest/Resources..."
+            )
+            repository.downloadAndVerifyGitHubApk(
+                ghConfig = gh,
+                project = proj,
+                runId = runId,
+                runUrl = runState.htmlUrl,
+                artifact = artifact
+            ).onSuccess { verified ->
+                _gitHubBuildState.value = _gitHubBuildState.value.copy(
+                    isWorking = false,
+                    actionMessage = "Verified real APK: ${verified.apkFile.name}",
+                    downloadedApkPath = verified.apkFile.absolutePath,
+                    downloadedApkSizeBytes = verified.sizeBytes,
+                    downloadedApkSha256 = verified.sha256Checksum,
+                    hasClassesDex = verified.hasClassesDex,
+                    hasAndroidManifest = verified.hasAndroidManifest,
+                    hasResourcesArsc = verified.hasResourcesArsc
                 )
-                _lastBuildResult.value = summary
-                _snackbarMessage.value = "APK Built & Signed Successfully!"
+                _snackbarMessage.value = "Real APK downloaded & verified (${verified.sizeBytes} bytes)"
             }.onFailure { err ->
-                _buildStage.value = BuildStage.FAILED
-                _snackbarMessage.value = "Build failed: ${err.localizedMessage}"
+                _gitHubBuildState.value = _gitHubBuildState.value.copy(
+                    isWorking = false,
+                    actionMessage = "Artifact verification failed",
+                    errorLogs = err.localizedMessage ?: "Invalid APK artifact"
+                )
+                _snackbarMessage.value = err.localizedMessage ?: "APK verification failed"
             }
         }
     }

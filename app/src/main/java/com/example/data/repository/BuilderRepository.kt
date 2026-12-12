@@ -5,23 +5,25 @@ import android.net.Uri
 import com.example.data.local.AppDao
 import com.example.data.local.BuildRecordEntity
 import com.example.data.local.BuilderPreferences
+import com.example.data.local.GitHubSecurePrefs
 import com.example.data.local.ProjectEntity
 import com.example.data.local.SettingsDataStore
-import com.example.data.model.BuildLogEntry
-import com.example.data.model.BuildResultSummary
-import com.example.data.model.BuildStage
 import com.example.data.model.CodeLanguage
+import com.example.data.model.GitHubArtifactInfo
+import com.example.data.model.GitHubBuildRunState
+import com.example.data.model.GitHubConfig
 import com.example.data.model.KeystoreInfo
 import com.example.data.model.ProjectCodeFile
 import com.example.data.model.ProjectConfig
 import com.example.data.model.TemplateItem
 import com.example.data.model.WebSourceMode
-import com.example.data.templates.TemplatesRepository
-import com.example.engine.ApkBuildEngine
 import com.example.engine.CodeGenerator
+import com.example.engine.GitHubActionsClient
 import com.example.engine.HtmlZipProcessor
 import com.example.engine.ImportedAssetResult
 import com.example.engine.KeystoreManager
+import com.example.engine.ProjectMaterializer
+import com.example.engine.VerifiedApkDownload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,9 +34,11 @@ class BuilderRepository(
     private val context: Context,
     private val dao: AppDao,
     private val settingsDataStore: SettingsDataStore,
+    private val gitHubSecurePrefs: GitHubSecurePrefs,
     private val htmlZipProcessor: HtmlZipProcessor,
     private val keystoreManager: KeystoreManager,
-    private val apkBuildEngine: ApkBuildEngine
+    private val projectMaterializer: ProjectMaterializer,
+    private val gitHubActionsClient: GitHubActionsClient
 ) {
 
     val projectsFlow: Flow<List<ProjectConfig>> = dao.observeProjects().map { list ->
@@ -45,24 +49,7 @@ class BuilderRepository(
 
     val preferencesFlow: Flow<BuilderPreferences> = settingsDataStore.preferencesFlow
 
-    fun observeProject(projectId: Long): Flow<ProjectConfig?> =
-        dao.observeProjectById(projectId).map { it?.toModel() }
-
-    suspend fun seedInitialDataIfEmpty() = withContext(Dispatchers.IO) {
-        if (dao.getProjectCount() == 0) {
-            val samples = TemplatesRepository.buildSampleProjects()
-            val templatesById = TemplatesRepository.allTemplates.associateBy { it.id }
-            for (sample in samples) {
-                val id = dao.insertProject(ProjectEntity.fromModel(sample))
-                val tpl = templatesById[sample.templateId]
-                writeProjectAssets(
-                    projectId = id,
-                    html = tpl?.htmlContent ?: CodeGenerator.generateDefaultHtml(sample.copy(id = id)),
-                    css = tpl?.cssContent ?: CodeGenerator.generateDefaultCss(),
-                    js = tpl?.jsContent ?: CodeGenerator.generateDefaultJs()
-                )
-            }
-        }
+    suspend fun initializeKeystore(): KeystoreInfo = withContext(Dispatchers.IO) {
         keystoreManager.ensureKeystores()
     }
 
@@ -78,6 +65,7 @@ class BuilderRepository(
                 css = template?.cssContent ?: CodeGenerator.generateDefaultCss(),
                 js = template?.jsContent ?: CodeGenerator.generateDefaultJs()
             )
+            projectMaterializer.materializeGradleProject(saved)
             id
         }
 
@@ -94,8 +82,7 @@ class BuilderRepository(
             statusBarColorHex = "#120B2E",
             navigationBarColorHex = "#090714",
             splashTitle = template.name,
-            templateId = template.id,
-            fullscreenEnabled = template.appType == com.example.data.model.AppType.GAME_WEB_APP
+            templateId = template.id
         )
         return createProject(config, template)
     }
@@ -107,6 +94,7 @@ class BuilderRepository(
             assetFileCount = assetCount
         )
         dao.updateProject(ProjectEntity.fromModel(updated))
+        projectMaterializer.materializeGradleProject(updated)
     }
 
     suspend fun deleteProject(projectId: Long) = withContext(Dispatchers.IO) {
@@ -120,15 +108,13 @@ class BuilderRepository(
             val existing = dao.getProjectById(projectId)?.toModel()
             if (existing != null) {
                 val count = htmlZipProcessor.listAssetFiles(projectId).size
-                dao.updateProject(
-                    ProjectEntity.fromModel(
-                        existing.copy(
-                            webSourceMode = WebSourceMode.LOCAL_HTML_ZIP,
-                            assetFileCount = count,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                    )
+                val updated = existing.copy(
+                    webSourceMode = WebSourceMode.LOCAL_HTML_ZIP,
+                    assetFileCount = count,
+                    updatedAt = System.currentTimeMillis()
                 )
+                dao.updateProject(ProjectEntity.fromModel(updated))
+                projectMaterializer.materializeGradleProject(updated)
             }
             result
         }
@@ -183,18 +169,19 @@ class BuilderRepository(
             }
         }
 
-    suspend fun saveCodeFile(projectId: Long, file: ProjectCodeFile, content: String) =
+    suspend fun saveCodeFile(project: ProjectConfig, file: ProjectCodeFile, content: String) =
         withContext(Dispatchers.IO) {
             if (file.isAsset) {
                 val rel = file.relativePath.removePrefix("assets/")
-                val target = File(htmlZipProcessor.getAssetsDir(projectId), rel)
+                val target = File(htmlZipProcessor.getAssetsDir(project.id), rel)
                 target.parentFile?.mkdirs()
                 target.writeText(content)
             } else {
-                val overrideFile = File(context.filesDir, "projects/$projectId/overrides/${file.relativePath}")
+                val overrideFile = File(context.filesDir, "projects/${project.id}/overrides/${file.relativePath}")
                 overrideFile.parentFile?.mkdirs()
                 overrideFile.writeText(content)
             }
+            projectMaterializer.materializeGradleProject(project)
         }
 
     suspend fun resetCodeFileToGenerated(config: ProjectConfig, file: ProjectCodeFile): String =
@@ -202,43 +189,85 @@ class BuilderRepository(
             if (!file.isAsset) {
                 val overrideFile = File(context.filesDir, "projects/${config.id}/overrides/${file.relativePath}")
                 if (overrideFile.exists()) overrideFile.delete()
+                projectMaterializer.materializeGradleProject(config)
                 CodeGenerator.generateFileContent(config, file.relativePath)
             } else {
                 readCodeFile(config, file)
             }
         }
 
-    suspend fun buildApk(
-        config: ProjectConfig,
-        onStageChanged: (BuildStage) -> Unit,
-        onLog: (BuildLogEntry) -> Unit
-    ): BuildResultSummary {
-        val summary = apkBuildEngine.buildProjectApk(config, onStageChanged, onLog)
-        dao.insertBuild(
-            BuildRecordEntity(
-                projectId = config.id,
-                appName = summary.appName,
-                packageName = summary.packageName,
-                versionName = summary.versionName,
-                versionCode = summary.versionCode,
-                appType = config.appType.label,
-                signedApkPath = summary.signedApkPath,
-                unsignedApkPath = summary.unsignedApkPath,
-                studioZipPath = summary.studioZipPath,
-                apkSizeBytes = summary.apkSizeBytes,
-                buildDurationMs = summary.buildDurationMs,
-                sha256Checksum = summary.sha256Checksum,
-                isSigned = true,
-                builtAt = summary.timestamp
-            )
+    suspend fun exportGradleProjectZip(config: ProjectConfig): File = withContext(Dispatchers.IO) {
+        projectMaterializer.exportGradleProjectZip(config)
+    }
+
+    // Real GitHub Actions Operations
+    fun loadGitHubConfig(): GitHubConfig = gitHubSecurePrefs.loadConfig()
+
+    fun saveGitHubConfig(config: GitHubConfig) {
+        gitHubSecurePrefs.saveConfig(config)
+    }
+
+    suspend fun verifyGitHubRepo(config: GitHubConfig): Result<String> =
+        gitHubActionsClient.verifyRepoAccess(config)
+
+    suspend fun pushProjectAndDispatchGitHubBuild(
+        ghConfig: GitHubConfig,
+        project: ProjectConfig
+    ): Result<String> {
+        val gradleDir = withContext(Dispatchers.IO) {
+            projectMaterializer.materializeGradleProject(project)
+        }
+        return gitHubActionsClient.pushProjectAndDispatchBuild(ghConfig, gradleDir, project)
+    }
+
+    suspend fun fetchLatestGitHubRun(ghConfig: GitHubConfig): Result<GitHubBuildRunState> =
+        gitHubActionsClient.fetchLatestRunState(ghConfig)
+
+    suspend fun downloadAndVerifyGitHubApk(
+        ghConfig: GitHubConfig,
+        project: ProjectConfig,
+        runId: Long,
+        runUrl: String,
+        artifact: GitHubArtifactInfo
+    ): Result<VerifiedApkDownload> {
+        val buildsDir = File(context.filesDir, "builds/${project.id}")
+        val result = gitHubActionsClient.downloadAndVerifyApkArtifact(
+            gh = ghConfig,
+            artifact = artifact,
+            destDir = buildsDir,
+            appName = project.appName
         )
-        return summary
+        result.onSuccess { verified ->
+            val zipFile = withContext(Dispatchers.IO) {
+                projectMaterializer.exportGradleProjectZip(project)
+            }
+            dao.insertBuild(
+                BuildRecordEntity(
+                    projectId = project.id,
+                    appName = project.appName,
+                    packageName = project.packageName,
+                    versionName = project.versionName,
+                    versionCode = project.versionCode,
+                    githubRunId = runId,
+                    githubRunUrl = runUrl,
+                    artifactName = artifact.name,
+                    apkPath = verified.apkFile.absolutePath,
+                    studioZipPath = zipFile.absolutePath,
+                    apkSizeBytes = verified.sizeBytes,
+                    sha256Checksum = verified.sha256Checksum,
+                    hasClassesDex = verified.hasClassesDex,
+                    hasAndroidManifest = verified.hasAndroidManifest,
+                    hasResourcesArsc = verified.hasResourcesArsc,
+                    builtAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return result
     }
 
     suspend fun deleteBuildRecord(record: BuildRecordEntity) = withContext(Dispatchers.IO) {
         dao.deleteBuildById(record.id)
-        runCatching { File(record.signedApkPath).delete() }
-        runCatching { File(record.unsignedApkPath).delete() }
+        runCatching { File(record.apkPath).delete() }
         runCatching { File(record.studioZipPath).delete() }
     }
 

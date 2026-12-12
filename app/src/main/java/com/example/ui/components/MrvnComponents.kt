@@ -360,7 +360,7 @@ fun MrvnSidebarContent(
             Triple(AppDestination.DASHBOARD, Icons.Filled.Dashboard, null),
             Triple(AppDestination.MY_PROJECTS, Icons.Filled.FolderCopy, "$projectCount"),
             Triple(AppDestination.CREATE_PROJECT, Icons.Filled.AddCircle, null),
-            Triple(AppDestination.TEMPLATES, Icons.Filled.Apps, "22"),
+            Triple(AppDestination.TEMPLATES, Icons.Filled.Apps, "1"),
             Triple(AppDestination.BUILD_HISTORY, Icons.Filled.History, "$buildCount"),
             Triple(AppDestination.SETTINGS, Icons.Filled.Settings, null)
         )

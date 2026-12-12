@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
@@ -89,7 +90,7 @@ fun ProjectsScreen(
             Column {
                 Text("My APK Projects", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${filtered.size} of ${projects.size} projects",
+                    "${filtered.size} project(s)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -102,95 +103,117 @@ fun ProjectsScreen(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            placeholder = { Text("Search app name or package ID...") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = selectedType == null,
-                onClick = { selectedType = null },
-                label = { Text("All") }
-            )
-            AppType.entries.forEach { type ->
-                FilterChip(
-                    selected = selectedType == type,
-                    onClick = { selectedType = if (selectedType == type) null else type },
-                    label = { Text(type.label) }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        if (filtered.isEmpty()) {
-            MrvnSurfaceCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                Text("No matching projects", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Create a new WebView or HTML/ZIP project or pick one of the 22 ready templates.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        if (projects.isEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            MrvnSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = MrvnCyan, modifier = Modifier.size(40.dp))
+                    Text("No projects yet. Create one.", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Create a real Android WebView or HTML/ZIP project to generate MainActivity.kt, AndroidManifest.xml, build.gradle.kts, and build on GitHub Actions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MrvnGradientButton(
+                        text = "Create First Project",
+                        icon = Icons.Filled.AddCircle,
+                        onClick = onCreateNew
+                    )
+                }
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                placeholder = { Text("Search app name or package ID...") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filtered, key = { it.id }) { project ->
-                    MrvnSurfaceCard(
-                        onClick = { onOpenProject(project.id, WorkspaceTab.PREVIEW) },
-                        modifier = Modifier.testTag("project_card_${project.id}")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProjectIconBadge(
-                                appName = project.appName,
-                                iconUri = project.iconUri,
-                                primaryHex = project.primaryColorHex,
-                                accentHex = project.themeColorHex,
-                                size = 50.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    project.appName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "${project.packageName} • v${project.versionName} (${project.versionCode})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick = { pendingDelete = project }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete project", tint = MrvnRose)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                FilterChip(
+                    selected = selectedType == null,
+                    onClick = { selectedType = null },
+                    label = { Text("All") }
+                )
+                AppType.entries.forEach { type ->
+                    FilterChip(
+                        selected = selectedType == type,
+                        onClick = { selectedType = if (selectedType == type) null else type },
+                        label = { Text(type.label) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            if (filtered.isEmpty()) {
+                MrvnSurfaceCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    Text("No matching projects", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Try clearing your search filter or create a new project.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(filtered, key = { it.id }) { project ->
+                        MrvnSurfaceCard(
+                            onClick = { onOpenProject(project.id, WorkspaceTab.PREVIEW) },
+                            modifier = Modifier.testTag("project_card_${project.id}")
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ProjectIconBadge(
+                                    appName = project.appName,
+                                    iconUri = project.iconUri,
+                                    primaryHex = project.primaryColorHex,
+                                    accentHex = project.themeColorHex,
+                                    size = 50.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        project.appName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${project.packageName} • v${project.versionName} (${project.versionCode})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { pendingDelete = project }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Delete project", tint = MrvnRose)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
                                     color = MrvnPurple.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(8.dp)
@@ -202,34 +225,21 @@ fun ProjectsScreen(
                                         color = MrvnCyan
                                     )
                                 }
-                                if (project.adMobEnabled) {
-                                    Surface(
-                                        color = MrvnCyan.copy(alpha = 0.16f),
-                                        shape = RoundedCornerShape(8.dp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { onOpenProject(project.id, WorkspaceTab.PREVIEW) }
                                     ) {
-                                        Text(
-                                            "AdMob",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MrvnCyan
-                                        )
+                                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Studio")
                                     }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(
-                                    onClick = { onOpenProject(project.id, WorkspaceTab.PREVIEW) }
-                                ) {
-                                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Studio")
-                                }
-                                Button(
-                                    onClick = { onOpenProject(project.id, WorkspaceTab.BUILD_APK) }
-                                ) {
-                                    Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Build")
+                                    Button(
+                                        onClick = { onOpenProject(project.id, WorkspaceTab.BUILD_APK) }
+                                    ) {
+                                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Build")
+                                    }
                                 }
                             }
                         }
@@ -243,7 +253,7 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Delete '${target.appName}'?") },
-            text = { Text("This removes the project, source overrides, and extracted assets from your workspace.") },
+            text = { Text("This removes the project, generated Gradle directory, and extracted assets.") },
             confirmButton = {
                 TextButton(
                     onClick = {
