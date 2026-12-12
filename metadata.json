@@ -1,0 +1,6 @@
+{
+  "name": "MRVN APK Builder Pro",
+  "description": "Android APK Builder & WebView IDE by Marvin Codillo. Create, customize, preview, edit code, and package signed APKs and Android Studio projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
