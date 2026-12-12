@@ -4,15 +4,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      app_name:
-        description: 'App Name'
-        required: false
-        default: 'MRVN WebView App'
-      package_name:
-        description: 'Android Application ID'
-        required: false
-        default: ''
 
 jobs:
   build:
@@ -31,8 +22,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Setup Gradle Wrapper
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Decode Release Keystore from Secrets
         env:
@@ -42,7 +35,7 @@ jobs:
             echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/release.jks"
             echo "KEYSTORE_PATH=${{ github.workspace }}/release.jks" >> "$GITHUB_ENV"
           else
-            echo "ERROR: RELEASE_KEYSTORE_BASE64 secret is not configured." >&2
+            echo "ERROR: RELEASE_KEYSTORE_BASE64 secret is missing." >&2
             exit 1
           fi
 
@@ -51,16 +44,15 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: gradle assembleRelease --stacktrace
 
-      - name: Verify APK Contents (classes.dex, AndroidManifest.xml, resources.arsc)
+      - name: Verify APK Contents
         run: |
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_PATH" ]; then
-            echo "ERROR: No release APK produced." >&2
+            echo "ERROR: No APK generated." >&2
             exit 1
           fi
-          echo "Built APK: $APK_PATH ($(stat -c%s "$APK_PATH") bytes)"
           unzip -l "$APK_PATH" | grep -E "classes.*\.dex|AndroidManifest\.xml|resources\.arsc"
           cp "$APK_PATH" app-release.apk
 

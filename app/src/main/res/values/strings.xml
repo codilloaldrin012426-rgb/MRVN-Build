@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MRVN APK Builder Pro</string>
+    <string name="app_name">Real WebView Starter</string>
+    <string name="splash_title">Real WebView Starter</string>
 </resources>
