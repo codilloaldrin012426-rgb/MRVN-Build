@@ -25,28 +25,20 @@ jobs:
         with:
           node-version: '20'
 
+      - name: AUTO-FIX - Remove Foojay Plugin
+        run: |
+          echo "Fixing settings.gradle.kts..."
+          # Burahin yung foojay line na nagpapa-error
+          sed -i "/foojay/d" settings.gradle.kts || true
+          sed -i "/foojay/d" settings.gradle || true
+          cat settings.gradle.kts || cat settings.gradle || echo "No settings file"
+          echo "--- FIXED ---"
+
       - name: Install Web Dependencies
         if: hashFiles('**/package.json') != ''
         run: |
           npm install --legacy-peer-deps
-          npm run build || echo "No build script, skipping"
+          npm run build || echo "No build script"
 
       - name: Build Debug APK
-        if: hashFiles('**/gradlew') != ''
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Find APK Files
-        run: |
-          find . -name "*.apk" -type f || echo "No APK yet - web project lang ito"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MRVN-Build-APK
-          path: |
-            **/app/build/outputs/apk/debug/*.apk
-            **/app/build/outputs/apk/release/*.apk
-            dist/
-          if-no-files-found: warn
+        run
