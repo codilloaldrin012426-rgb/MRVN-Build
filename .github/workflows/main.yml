@@ -22,13 +22,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # FIX 1: google-services.json missing
-      # Gumawa ng dummy file para hindi mag-fail kahit walang Firebase
-      - name: Create dummy google-services.json if missing
+      # FIX 1: google-services.json - TAMANG PACKAGE NAME NA
+      - name: Create dummy google-services.json
         run: |
-          if [ ! -f app/google-services.json ]; then
-            echo "Creating dummy google-services.json"
-            cat > app/google-services.json << 'EOF'
+          cat > app/google-services.json << 'EOF'
           {
             "project_info": {
               "project_number": "000000000000",
@@ -40,7 +37,7 @@ jobs:
                 "client_info": {
                   "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
                   "android_client_info": {
-                    "package_name": "com.mrvn.ai"
+                    "package_name": "com.aistudio.mrvnapkbuilder.kxt"
                   }
                 },
                 "oauth_client": [],
@@ -59,10 +56,9 @@ jobs:
             "configuration_version": "1"
           }
           EOF
-          fi
+          cat app/google-services.json
 
       # FIX 2: debug.keystore not found
-      # Gumawa ng debug keystore kung wala pa
       - name: Generate debug.keystore if missing
         run: |
           if [ ! -f debug.keystore ]; then
