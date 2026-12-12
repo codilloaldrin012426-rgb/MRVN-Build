@@ -3,8 +3,6 @@ name: MRVN-Build - Build APK
 on:
   push:
     branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -21,31 +19,34 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: gradle
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: '**/package-lock.json'
 
       - name: Install Web Dependencies
         if: hashFiles('**/package.json') != ''
         run: |
-          npm install || npm install --legacy-peer-deps
-          npm run build || echo "No build script, skipping web build"
+          npm install --legacy-peer-deps
+          npm run build || echo "No build script, skipping"
 
-      - name: Grant Gradle Permission
-        if: hashFiles('**/gradlew') != ''
-        run: chmod +x gradlew || chmod +x ./gradlew || echo "No gradlew found"
-
-      - name: Build Debug APK with Gradle
+      - name: Build Debug APK
         if: hashFiles('**/gradlew') != ''
         run: |
-          ./gradlew assembleDebug --stacktrace || ./gradlew :app:assembleDebug --stacktrace
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
-      - name: Build Release APK with Gradle
-        if: hashFiles('**/gradlew') != ''
+      - name: Find APK Files
         run: |
-          ./gradlew assembleRelease --stacktrace || echo "Release build skipped"
+          find . -name "*.apk" -type f || echo "No APK yet - web project lang ito"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MRVN-Build-APK
+          path: |
+            **/app/build/outputs/apk/debug/*.apk
+            **/app/build/outputs/apk/release/*.apk
+            dist/
+          if-no-files-found: warn
